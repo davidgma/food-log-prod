@@ -1,5 +1,18 @@
+# Official documentation for the technologies used in this workflow:
+# - GitHub Actions workflow syntax: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
+# - Publishing to GitHub Pages with Actions: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+# - actions/checkout: https://github.com/actions/checkout
+# - actions/setup-node: https://github.com/actions/setup-node
+# - actions/configure-pages: https://github.com/actions/configure-pages
+# - actions/upload-pages-artifact: https://github.com/actions/upload-pages-artifact
+# - actions/deploy-pages: https://github.com/actions/deploy-pages
+
 name: Deploy Food Log to GitHub Pages
 
+# Events that trigger this workflow:
+# - Pushing new commits to the main branch
+# - A daily scheduled run at 11:41 Europe/London time to refresh pCloud data
+# - Manual runs from the GitHub Actions tab (workflow_dispatch)
 on:
   push:
     branches:
@@ -9,44 +22,62 @@ on:
       timezone: 'Europe/London'
   workflow_dispatch:
 
+# Grant the workflow token the minimum permissions needed to read the repo
+# and authenticate with GitHub Pages via OIDC (id-token).
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# Allow only one Pages deployment at a time. Setting cancel-in-progress to false
+# ensures an active deployment finishes cleanly rather than being aborted mid-flight.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
+# Splitting build and deploy into two separate jobs ensures the uploaded
+# github-pages artifact is fully finalized by GitHub before deploy-pages
+# queries for it, avoiding single-job timing race conditions.
 jobs:
-  build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Job 1: Fetch latest data manifest, compile the React/Vite app, and upload ./dist
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Use Node.js 24 to match local development and stay aligned with GitHub runner runtimes
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
+      # Install npm dependencies (prefer clean lockfile install, fall back to npm install)
       - name: Install dependencies
         run: npm ci || npm install
 
+      # Runs scripts/build-data-manifest.js, TypeScript check (tsc), and Vite static build into ./dist
       - name: Build static application
         run: npm run build
 
+      # Configures GitHub Pages metadata for the repository
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      # Packages ./dist as a tar archive and uploads it as the 'github-pages' artifact
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
 
+  # Job 2: Wait for build to complete, then publish the uploaded artifact to GitHub Pages
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
