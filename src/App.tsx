@@ -37,10 +37,9 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'overview' | 'foodlog' | 'analytics' | 'groceries'>('foodlog');
 
-  const [modalDoc, setModalDoc] = useState<{
+  const [modalImage, setModalImage] = useState<{
     url: string;
     title: string;
-    type: 'pdf' | 'image';
   } | null>(null);
 
   // Cancellation token for streaming queue
@@ -164,8 +163,8 @@ export default function App() {
     startProgressiveLoad();
   }, [startProgressiveLoad]);
 
-  const handleOpenDoc = (url: string, title: string, type: 'pdf' | 'image') => {
-    setModalDoc({ url, title, type });
+  const handleOpenImage = (url: string, title: string) => {
+    setModalImage({ url, title });
   };
 
   return (
@@ -228,20 +227,19 @@ export default function App() {
               <GroceriesSection
                 dates={dataState.dates}
                 entriesByDate={dataState.entriesByDate}
-                onOpenDoc={handleOpenDoc}
+                onOpenImage={handleOpenImage}
               />
             )}
           </>
         )}
       </main>
 
-      {/* Document Modal */}
-      {modalDoc && (
+      {/* Grocery Photo Lightbox Modal */}
+      {modalImage && (
         <DocumentModal
-          url={modalDoc.url}
-          title={modalDoc.title}
-          type={modalDoc.type}
-          onClose={() => setModalDoc(null)}
+          url={modalImage.url}
+          title={modalImage.title}
+          onClose={() => setModalImage(null)}
         />
       )}
     </div>

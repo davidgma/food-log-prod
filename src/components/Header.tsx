@@ -1,3 +1,8 @@
+// Official documentation for the technologies used in this file:
+// - React: https://react.dev/
+// - TypeScript: https://www.typescriptlang.org/docs/
+// - Tailwind CSS: https://tailwindcss.com/docs
+
 import React from 'react';
 
 interface HeaderProps {
@@ -37,7 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
             }`}
           >
-            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110 select-none">
+            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110">
               🥔
             </span>
             <span className="text-base sm:text-lg font-bold whitespace-nowrap">
@@ -54,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
             }`}
           >
-            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110 select-none">
+            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110">
               🥱
             </span>
             <span className="text-base sm:text-lg font-bold whitespace-nowrap">
@@ -71,7 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
             }`}
           >
-            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110 select-none">
+            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110">
               👨‍🔬
             </span>
             <span className="text-base sm:text-lg font-bold whitespace-nowrap">
@@ -88,7 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
                 : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
             }`}
           >
-            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110 select-none">
+            <span className="text-2xl sm:text-3xl transition-transform group-hover:scale-110">
               🧺
             </span>
             <span className="text-base sm:text-lg font-bold whitespace-nowrap">

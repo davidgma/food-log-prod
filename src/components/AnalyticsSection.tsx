@@ -258,57 +258,6 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
         </div>
       </div>
 
-      {/* Fortnightly Nutrition Reports */}
-      {nutritionReports.length > 0 && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-slate-900 text-lg">
-                  Fortnightly Nutrition Reports
-                </h3>
-                <p className="text-slate-500 text-xs mt-0.5">
-                  Periodic Cronometer nutrient summary reports.
-                </p>
-              </div>
-            </div>
-            <span className="text-xs font-mono font-bold bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg shrink-0">
-              {nutritionReports.length} {nutritionReports.length === 1 ? 'Report' : 'Reports'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {nutritionReports.map((report) => (
-              <div
-                key={report.date}
-                className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <span className="text-xs font-mono font-bold text-slate-500 flex items-center gap-1.5 mb-1">
-                    <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="truncate">{report.formattedDate}</span>
-                  </span>
-                  <h4 className="font-extrabold text-sm text-slate-900 truncate">
-                    {report.label}
-                  </h4>
-                </div>
-                <a
-                  href={report.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0 shadow-xs"
-                >
-                  <Eye className="w-3.5 h-3.5" /> View Report
-                </a>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Macro Ratio Distribution */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
         <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
@@ -466,6 +415,57 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Fortnightly Nutrition Reports (placed at the end of Some Stats) */}
+      {nutritionReports.length > 0 && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-slate-900 text-lg">
+                  Fortnightly Nutrition Reports
+                </h3>
+                <p className="text-slate-500 text-xs mt-0.5">
+                  Periodic Cronometer nutrient summary reports.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-mono font-bold bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg shrink-0">
+              {nutritionReports.length} {nutritionReports.length === 1 ? 'Report' : 'Reports'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {nutritionReports.map((report) => (
+              <div
+                key={report.date}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <span className="text-xs font-mono font-bold text-slate-500 flex items-center gap-1.5 mb-1">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">{report.formattedDate}</span>
+                  </span>
+                  <h4 className="font-extrabold text-sm text-slate-900 truncate">
+                    {report.label}
+                  </h4>
+                </div>
+                <a
+                  href={report.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0 shadow-xs"
+                >
+                  <Eye className="w-3.5 h-3.5" /> View Report
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -543,7 +543,7 @@ const LineChartComponent: React.FC<{
       <div className="min-w-[700px] relative">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-auto overflow-visible select-none cursor-crosshair"
+          className="w-full h-auto overflow-visible cursor-crosshair"
           onMouseMove={handleMouseMove}
           onMouseLeave={() => setHoveredIndex(null)}
         >

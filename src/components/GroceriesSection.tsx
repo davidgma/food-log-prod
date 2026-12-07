@@ -1,3 +1,9 @@
+// Official documentation for the technologies used in this file:
+// - React: https://react.dev/
+// - TypeScript: https://www.typescriptlang.org/docs/
+// - Tailwind CSS: https://tailwindcss.com/docs
+// - Lucide React Icons: https://lucide.dev/guide/packages/lucide-react
+
 import React, { useMemo, useState } from 'react';
 import { ShoppingBag, Eye, Search, Calendar } from 'lucide-react';
 import { FoodLogEntry } from '../types/foodLog';
@@ -5,13 +11,13 @@ import { FoodLogEntry } from '../types/foodLog';
 interface GroceriesSectionProps {
   dates: string[];
   entriesByDate: Record<string, FoodLogEntry>;
-  onOpenDoc: (url: string, title: string, type: 'pdf' | 'image') => void;
+  onOpenImage: (url: string, title: string) => void;
 }
 
 export const GroceriesSection: React.FC<GroceriesSectionProps> = ({
   dates,
   entriesByDate,
-  onOpenDoc,
+  onOpenImage,
 }) => {
   const [search, setSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<'all' | 'waitrose' | 'ocado' | 'forest'>('all');
@@ -72,7 +78,7 @@ export const GroceriesSection: React.FC<GroceriesSectionProps> = ({
 
   const handleViewDoc = (item: typeof allGroceries[0]) => {
     if (item.isImage) {
-      onOpenDoc(item.url, item.label, 'image');
+      onOpenImage(item.url, item.label);
     } else {
       window.open(item.url, '_blank', 'noopener,noreferrer');
     }

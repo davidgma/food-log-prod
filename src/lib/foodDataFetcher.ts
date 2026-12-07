@@ -367,7 +367,6 @@ export async function fetchDirectoryIndex(): Promise<{
         label: 'Fortnightly Nutrition Report',
         url: REMOTE_BASE_URL + encodeURIComponent(nutritionPdf),
       } : undefined,
-      otherFiles: [],
     };
   });
 

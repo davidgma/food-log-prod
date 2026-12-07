@@ -1,3 +1,6 @@
+// Official documentation for the technologies used in this file:
+// - TypeScript Interfaces & Types: https://www.typescriptlang.org/docs/handbook/2/objects.html
+
 export interface FoodItem {
   name: string;
   weightGrams?: number;
@@ -52,7 +55,6 @@ export interface FoodLogEntry {
   groceries: GroceryDoc[];
   groceryImages: GroceryImageDoc[];
   nutritionPdf?: PdfDoc;
-  otherFiles: PdfDoc[];
 }
 
 export interface FoodDataState {
