@@ -1,3 +1,9 @@
+// Official documentation for the technologies used in this file:
+// - TypeScript: https://www.typescriptlang.org/docs/
+// - Fetch API (MDN): https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API
+// - Regular Expressions (MDN): https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions
+// - Marked (Markdown parser): https://marked.js.org/
+
 import { marked } from 'marked';
 import { FoodLogEntry, FoodItem, SummaryStats, GroceryDoc, GroceryImageDoc, PdfDoc } from '../types/foodLog';
 
@@ -220,11 +226,8 @@ export async function fetchDirectoryIndex(): Promise<{
     console.warn('No data-manifest.json available.');
   }
 
-  // Ensure every discovered date has its standard summary file
-  dateSet.forEach((date) => {
-    fileSet.add(`${date} summary.txt`);
-  });
-
+  // Do NOT fabricate summary.txt entries for every date — grocery-only or
+  // detail-only dates legitimately have no summary file.
   const allFiles = Array.from(fileSet).filter((f) => f !== 'index.html' && f !== 'CNAME');
   const hasOverview = cachedManifest?.hasOverview || true;
   const sortedDates = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
@@ -236,7 +239,8 @@ export async function fetchDirectoryIndex(): Promise<{
   sortedDates.forEach((date) => {
     const { full, short, dayName } = formatDateWithDay(date);
 
-    // Look for matching files
+    // Look for genuinely discovered files matching this date
+    const summaryFile = allFiles.find((f) => f.match(new RegExp(`^${date}\\s+summary\\.txt$`, 'i')));
     const detailPdfFile = allFiles.find((f) => f.match(new RegExp(`^${date}\\s+detail\\.pdf$`, 'i')));
     const detailHtmlFile = allFiles.find((f) => f.match(new RegExp(`^${date}\\s+detail\\.(html|htm)$`, 'i')));
     const waitroseHtml = allFiles.find((f) => f.match(new RegExp(`^${date}\\s+groceries\\s+w\\.(html|htm)$`, 'i')));
@@ -301,14 +305,19 @@ export async function fetchDirectoryIndex(): Promise<{
       });
     });
 
-    let summaryLoaded = false;
+    // Determine whether a real summary exists for this date.
+    // If data-manifest.json was loaded, trust its pre-fetched summaries map so stale
+    // manifest entries for grocery-only dates never trigger slow browser CORS retries.
+    const cachedSummaryText = cachedManifest?.summaries?.[date];
+    const hasSummaryFile = Boolean(cachedSummaryText) || (!cachedManifest && Boolean(summaryFile));
+
+    let summaryLoaded = !hasSummaryFile; // Dates with no summary file need no network fetch
     let rawSummary: string | undefined = undefined;
     let summaryStats: SummaryStats | undefined = undefined;
     let foodItems: FoodItem[] | undefined = undefined;
 
-    // Check if summary was pre-cached in manifest
-    if (cachedManifest?.summaries?.[date]) {
-      rawSummary = cachedManifest.summaries[date];
+    if (cachedSummaryText) {
+      rawSummary = cachedSummaryText;
       const parsed = parseSummaryContent(rawSummary);
       summaryStats = parsed.stats;
       foodItems = parsed.items;
@@ -316,6 +325,8 @@ export async function fetchDirectoryIndex(): Promise<{
       loadedDaysCount += 1;
     }
 
+    // Detail report priority: .pdf first, then .html/.htm.
+    // Leave undefined when neither file exists so no broken button is shown.
     let detailPdfDoc: PdfDoc | undefined = undefined;
     if (detailPdfFile) {
       detailPdfDoc = {
@@ -331,22 +342,19 @@ export async function fetchDirectoryIndex(): Promise<{
         url: REMOTE_BASE_URL + encodeURIComponent(detailHtmlFile),
         isHtml: true,
       };
-    } else {
-      detailPdfDoc = {
-        fileName: `${date} detail.pdf`,
-        label: 'Cronometer Daily Report',
-        url: REMOTE_BASE_URL + encodeURIComponent(`${date} detail.pdf`),
-        isHtml: false,
-      };
     }
+
+    const resolvedSummaryFileName = hasSummaryFile ? (summaryFile || `${date} summary.txt`) : undefined;
 
     initialEntries[date] = {
       date,
       formattedDate: full,
       formattedDateShort: short,
       dayOfWeek: dayName,
-      summaryFileName: `${date} summary.txt`,
-      summaryUrl: REMOTE_BASE_URL + encodeURIComponent(`${date} summary.txt`),
+      summaryFileName: resolvedSummaryFileName,
+      summaryUrl: resolvedSummaryFileName
+        ? REMOTE_BASE_URL + encodeURIComponent(resolvedSummaryFileName)
+        : undefined,
       summaryLoaded,
       rawSummary,
       summaryStats,
@@ -389,8 +397,9 @@ export async function fetchDirectoryIndex(): Promise<{
 }
 
 export async function fetchSingleDaySummary(entry: FoodLogEntry): Promise<FoodLogEntry> {
-  if (entry.summaryLoaded && entry.rawSummary) {
-    return entry;
+  // Skip network requests if the summary is already loaded or this date has no summary file
+  if (entry.summaryLoaded || !entry.summaryFileName) {
+    return { ...entry, summaryLoaded: true };
   }
 
   if (cachedManifest?.summaries?.[entry.date]) {
@@ -405,7 +414,7 @@ export async function fetchSingleDaySummary(entry: FoodLogEntry): Promise<FoodLo
     };
   }
 
-  const summaryFileName = entry.summaryFileName || `${entry.date} summary.txt`;
+  const summaryFileName = entry.summaryFileName;
 
   try {
     const text = await fetchWithFallback(REMOTE_BASE_URL + encodeURIComponent(summaryFileName));

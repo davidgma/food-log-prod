@@ -1,3 +1,9 @@
+// Official documentation for the technologies used in this file:
+// - React: https://react.dev/
+// - TypeScript: https://www.typescriptlang.org/docs/
+// - Tailwind CSS: https://tailwindcss.com/docs
+// - Lucide React Icons: https://lucide.dev/guide/packages/lucide-react
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
 import { OverviewSection } from './components/OverviewSection';
@@ -79,8 +85,10 @@ export default function App() {
       if (loadSequenceIdRef.current !== currentSequenceId) return;
 
       const dates = index.sortedDates;
+      // Only dates with an actual summary file count toward summary loading & stats readiness
+      const summaryDates = dates.filter((d) => Boolean(index.initialEntries[d]?.summaryFileName));
       const initialLoadedCount = index.loadedDaysCount || 0;
-      const targetStats = Math.min(30, dates.length);
+      const targetStats = Math.min(30, summaryDates.length);
       const isStatsReady = initialLoadedCount >= targetStats;
 
       setDataState((prev) => ({
@@ -101,8 +109,8 @@ export default function App() {
         } : {}),
       }));
 
-      // Check if any dates still need summary loading
-      const pendingDates = dates.filter((d) => !index.initialEntries[d]?.summaryLoaded);
+      // Only fetch live summaries for dates that actually have a summary file not yet loaded
+      const pendingDates = summaryDates.filter((d) => !index.initialEntries[d]?.summaryLoaded);
 
       if (pendingDates.length === 0) {
         return;
@@ -124,7 +132,9 @@ export default function App() {
 
           setDataState((prev) => {
             const nextEntries = { ...prev.entriesByDate, [date]: updated };
-            const nextCount = Object.values(nextEntries).filter((e: FoodLogEntry) => e.summaryLoaded).length;
+            const nextCount = Object.values(nextEntries).filter(
+              (e: FoodLogEntry) => Boolean(e.summaryFileName) && e.summaryLoaded
+            ).length;
             const isReady = nextCount >= targetStats;
 
             return {
@@ -198,7 +208,6 @@ export default function App() {
               <FoodLogSection
                 dates={dataState.dates}
                 entriesByDate={dataState.entriesByDate}
-                onOpenDoc={handleOpenDoc}
               />
             )}
 

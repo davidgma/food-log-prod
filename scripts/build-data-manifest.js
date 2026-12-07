@@ -1,10 +1,18 @@
+// Official documentation for the technologies used in this script:
+// - Node.js File System (fs): https://nodejs.org/api/fs.html
+// - Node.js Path: https://nodejs.org/api/path.html
+// - Node.js Fetch API: https://nodejs.org/api/globals.html#fetch
+// - ES Modules & fileURLToPath: https://nodejs.org/api/url.html#urlfileurltopathurl-options
+
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const REMOTE_BASE_URL = 'https://filedn.com/l8l3tmJlFBQbibudQ3R2XYu/food-data/';
 
-// Expected file suffixes for food log data
+// Expected file suffixes for food log data hosted on pCloud.
+// Note: detail.pdf takes priority over detail.html at render time, while
+// groceries o.html takes priority over groceries o.pdf.
 const CANDIDATE_SUFFIXES = [
   'summary.txt',
   'detail.pdf',
@@ -28,6 +36,10 @@ const FETCH_HEADERS = {
   'Accept': '*/*',
 };
 
+/**
+ * Fetches a URL with simple linear backoff retries so transient network hiccups
+ * during GitHub Actions runs do not silently drop valid files.
+ */
 async function fetchWithRetry(url, options = {}, retries = 2) {
   const mergedOptions = {
     ...options,
@@ -50,25 +62,41 @@ async function buildManifest() {
 
   const fileSet = new Set();
   const dateSet = new Set();
+  // Keep previously cached summaries as a fallback in case of transient fetch failures
+  let existingSummaries = {};
 
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
   const publicDir = path.join(__dirname, '..', 'public');
   const manifestPath = path.join(publicDir, 'data-manifest.json');
 
-  // 1. Seed from existing data-manifest.json if available
+  // 1. Seed from existing data-manifest.json if available.
+  // Older manifests could contain phantom "yyyymmdd summary.txt" entries for
+  // grocery-only dates, so only seed a summary.txt entry if its text was actually cached.
   if (fs.existsSync(manifestPath)) {
     try {
       const existingManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      existingSummaries = existingManifest.summaries || {};
+
       if (Array.isArray(existingManifest.sortedDates)) {
         existingManifest.sortedDates.forEach((d) => dateSet.add(d));
       }
       if (Array.isArray(existingManifest.allFiles)) {
         existingManifest.allFiles.forEach((f) => {
           // Filter out index.html, CNAME, or unexpected non-data files
-          if (f !== 'index.html' && f !== 'CNAME' && !f.endsWith('.svg')) {
-            fileSet.add(f);
+          if (f === 'index.html' || f === 'CNAME' || f.endsWith('.svg')) {
+            return;
           }
+          const summaryMatch = f.match(/^(\d{8})\s+summary\.txt$/i);
+          if (summaryMatch) {
+            const summaryDate = summaryMatch[1];
+            // Only carry over summary.txt if we previously fetched real text for it
+            if (existingSummaries[summaryDate] && existingSummaries[summaryDate].length > 0) {
+              fileSet.add(f);
+            }
+            return;
+          }
+          fileSet.add(f);
         });
       }
       console.log(`Loaded ${dateSet.size} seed dates and ${fileSet.size} seed files from existing manifest.`);
@@ -98,13 +126,16 @@ async function buildManifest() {
 
   console.log(`Probing pCloud for data files across ${candidateDates.length} candidate dates...`);
 
-  // 3. Batched probing of candidate dates for expected data files
+  // Store fetched summary texts keyed by YYYYMMDD
+  const summaries = {};
+
+  // 3. Batched probing of candidate dates for expected data files.
+  // Only files that actually return an HTTP 2xx response are added to fileSet.
   const BATCH_SIZE = 5;
   for (let i = 0; i < candidateDates.length; i += BATCH_SIZE) {
     const batch = candidateDates.slice(i, i + BATCH_SIZE);
     await Promise.all(
       batch.map(async (date) => {
-        // Probe all candidate suffixes for each date directly
         await Promise.all(
           CANDIDATE_SUFFIXES.map(async (suffix) => {
             const fn = `${date} ${suffix}`;
@@ -115,8 +146,26 @@ async function buildManifest() {
             try {
               const res = await fetchWithRetry(REMOTE_BASE_URL + encodeURIComponent(fn), { method: 'GET' });
               if (res.ok) {
-                fileSet.add(fn);
-                dateSet.add(date);
+                if (suffix === 'summary.txt') {
+                  // Read summary text right away so we don't have to fetch it a second time
+                  let text = await res.text();
+                  if (text && text.startsWith('data:')) {
+                    const commaIdx = text.indexOf(',');
+                    if (commaIdx !== -1) {
+                      try {
+                        text = Buffer.from(text.substring(commaIdx + 1), 'base64').toString('utf-8');
+                      } catch (e) {}
+                    }
+                  }
+                  if (text && text.length > 0) {
+                    summaries[date] = text;
+                    fileSet.add(fn);
+                    dateSet.add(date);
+                  }
+                } else {
+                  fileSet.add(fn);
+                  dateSet.add(date);
+                }
               }
             } catch (e) {}
           })
@@ -124,17 +173,6 @@ async function buildManifest() {
       })
     );
   }
-
-  // Ensure every valid date has summary file name registered
-  dateSet.forEach((date) => {
-    fileSet.add(`${date} summary.txt`);
-  });
-
-  const sortedDates = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
-  const allFiles = Array.from(fileSet).filter((f) => f !== 'index.html' && f !== 'CNAME');
-
-  console.log(`Probing completed: ${sortedDates.length} dates and ${allFiles.length} files found.`);
-  console.log('Latest 5 dates:', sortedDates.slice(0, 5));
 
   // 4. Fetch overview.md
   let overviewMarkdown = '# The Theory\nNo theory overview found.';
@@ -156,34 +194,66 @@ async function buildManifest() {
     console.warn('Could not fetch overview.md:', err);
   }
 
-  // 5. Fetch all summary texts
-  const summaries = {};
-  console.log('Fetching summary text files for each date...');
+  // 5. Refresh summary texts for seeded dates that were not already fetched in Step 3.
+  // Fetch in small batches so pCloud does not rate-limit burst connections.
+  const datesNeedingSummaryFetch = Array.from(fileSet)
+    .map((f) => {
+      const m = f.match(/^(\d{8})\s+summary\.txt$/i);
+      return m && !summaries[m[1]] ? { date: m[1], fileName: f } : null;
+    })
+    .filter(Boolean);
 
-  const fetchTasks = sortedDates.map(async (date) => {
-    const summaryFileName = `${date} summary.txt`;
-    const summaryUrl = REMOTE_BASE_URL + encodeURIComponent(summaryFileName);
-    try {
-      const res = await fetchWithRetry(summaryUrl);
-      if (res.ok) {
-        let text = await res.text();
-        if (text && text.startsWith('data:')) {
-          const commaIdx = text.indexOf(',');
-          if (commaIdx !== -1) {
-            try {
-              text = Buffer.from(text.substring(commaIdx + 1), 'base64').toString('utf-8');
-            } catch (e) {}
+  console.log(`Refreshing ${datesNeedingSummaryFetch.length} seeded summary text files in batches...`);
+
+  for (let i = 0; i < datesNeedingSummaryFetch.length; i += BATCH_SIZE) {
+    const batch = datesNeedingSummaryFetch.slice(i, i + BATCH_SIZE);
+    await Promise.all(
+      batch.map(async ({ date, fileName }) => {
+        const summaryUrl = REMOTE_BASE_URL + encodeURIComponent(fileName);
+        try {
+          const res = await fetchWithRetry(summaryUrl);
+          if (res.ok) {
+            let text = await res.text();
+            if (text && text.startsWith('data:')) {
+              const commaIdx = text.indexOf(',');
+              if (commaIdx !== -1) {
+                try {
+                  text = Buffer.from(text.substring(commaIdx + 1), 'base64').toString('utf-8');
+                } catch (e) {}
+              }
+            }
+            if (text && text.length > 0) {
+              summaries[date] = text;
+            } else {
+              fileSet.delete(fileName);
+            }
+          } else if (res.status === 404) {
+            // File no longer exists on pCloud: prune it from fileSet
+            fileSet.delete(fileName);
+          } else if (existingSummaries[date]) {
+            // Preserve previously cached summary on non-404 transient HTTP errors
+            summaries[date] = existingSummaries[date];
+          }
+        } catch (err) {
+          if (existingSummaries[date]) {
+            summaries[date] = existingSummaries[date];
           }
         }
-        if (text && text.length > 0) {
-          summaries[date] = text;
-        }
-      }
-    } catch (err) {}
+      })
+    );
+  }
+
+  // Derive the final file list and valid date list strictly from real discovered files
+  const allFiles = Array.from(fileSet).filter((f) => f !== 'index.html' && f !== 'CNAME' && !f.endsWith('.svg'));
+  const activeDates = new Set();
+  allFiles.forEach((f) => {
+    const m = f.match(/^(\d{8})\s+/);
+    if (m) activeDates.add(m[1]);
   });
+  const sortedDates = Array.from(activeDates).sort((a, b) => b.localeCompare(a));
 
-  await Promise.all(fetchTasks);
-
+  console.log(`Probing completed: ${sortedDates.length} dates and ${allFiles.length} files found.`);
+  console.log('Latest 5 dates:', sortedDates.slice(0, 5));
   console.log(`Successfully fetched ${Object.keys(summaries).length} summary files.`);
 
   const manifest = {

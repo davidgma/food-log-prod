@@ -1,5 +1,12 @@
+// Official documentation for the technologies used in this file:
+// - React: https://react.dev/
+// - TypeScript: https://www.typescriptlang.org/docs/
+// - Tailwind CSS: https://tailwindcss.com/docs
+// - SVG Elements (MDN): https://developer.mozilla.org/en-US/docs/Web/SVG
+// - Lucide React Icons: https://lucide.dev/guide/packages/lucide-react
+
 import React, { useMemo, useState } from 'react';
-import { Flame, Scale, PieChart, Zap, Activity, Utensils, Droplet, Loader2 } from 'lucide-react';
+import { Flame, Scale, PieChart, Zap, Activity, Utensils, Droplet, Loader2, FileText, Eye, Calendar } from 'lucide-react';
 import { FoodLogEntry } from '../types/foodLog';
 import { toProperCase } from '../lib/foodDataFetcher';
 
@@ -21,11 +28,36 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   loadedDaysCount,
   statsReady,
 }) => {
+  // Count only dates that actually have a summary file so grocery-only dates
+  // do not distort the stats loading target or progress bar.
+  const summaryDatesCount = useMemo(() => {
+    return dates.filter((d) => Boolean(entriesByDate[d]?.summaryFileName)).length;
+  }, [dates, entriesByDate]);
+
+  // Collect all Fortnightly Nutrition Report PDFs across all dates (newest first),
+  // regardless of whether that date also has a daily food log.
+  const nutritionReports = useMemo(() => {
+    return dates
+      .map((date) => {
+        const entry = entriesByDate[date];
+        if (!entry?.nutritionPdf) return null;
+        return {
+          date,
+          formattedDate: entry.formattedDate,
+          label: entry.nutritionPdf.label,
+          url: entry.nutritionPdf.url,
+          fileName: entry.nutritionPdf.fileName,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }, [dates, entriesByDate]);
+
   const recentDates = useMemo(() => {
     // Take up to 60 logged dates (dates that actually have food/calorie entries or summaries)
     const loggedDates = dates.filter((d) => {
       const entry = entriesByDate[d];
-      if (entry?.summaryLoaded) {
+      if (!entry?.summaryFileName) return false;
+      if (entry.summaryLoaded) {
         return !!(entry.summaryStats?.caloriesEaten || (entry.foodItems && entry.foodItems.length > 0));
       }
       return true;
@@ -143,8 +175,9 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
     };
   }, [recentDates, entriesByDate]);
 
-  if (!statsReady && loadedDaysCount < Math.min(30, dates.length)) {
-    const target = Math.min(30, dates.length);
+  const statsTarget = Math.min(30, summaryDatesCount);
+  if (!statsReady && loadedDaysCount < statsTarget) {
+    const target = statsTarget;
     const pct = Math.min(100, Math.round((loadedDaysCount / (target || 1)) * 100));
 
     return (
@@ -224,6 +257,57 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Fortnightly Nutrition Reports */}
+      {nutritionReports.length > 0 && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-slate-900 text-lg">
+                  Fortnightly Nutrition Reports
+                </h3>
+                <p className="text-slate-500 text-xs mt-0.5">
+                  Periodic Cronometer nutrient summary reports.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-mono font-bold bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg shrink-0">
+              {nutritionReports.length} {nutritionReports.length === 1 ? 'Report' : 'Reports'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {nutritionReports.map((report) => (
+              <div
+                key={report.date}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <span className="text-xs font-mono font-bold text-slate-500 flex items-center gap-1.5 mb-1">
+                    <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="truncate">{report.formattedDate}</span>
+                  </span>
+                  <h4 className="font-extrabold text-sm text-slate-900 truncate">
+                    {report.label}
+                  </h4>
+                </div>
+                <a
+                  href={report.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0 shadow-xs"
+                >
+                  <Eye className="w-3.5 h-3.5" /> View Report
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Macro Ratio Distribution */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">

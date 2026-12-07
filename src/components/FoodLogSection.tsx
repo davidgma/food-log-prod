@@ -1,11 +1,15 @@
+// Official documentation for the technologies used in this file:
+// - React: https://react.dev/
+// - TypeScript: https://www.typescriptlang.org/docs/
+// - Tailwind CSS: https://tailwindcss.com/docs
+// - Lucide React Icons: https://lucide.dev/guide/packages/lucide-react
+
 import React, { useState, useMemo } from 'react';
 import {
   Search,
   ChevronDown,
   ChevronUp,
   FileText,
-  ShoppingBag,
-  LineChart,
   Utensils,
   Eye,
 } from 'lucide-react';
@@ -16,7 +20,6 @@ import { KpiStrip } from './KpiStrip';
 interface FoodLogSectionProps {
   dates: string[];
   entriesByDate: Record<string, FoodLogEntry>;
-  onOpenDoc: (url: string, title: string, type: 'pdf' | 'image') => void;
 }
 
 function formatWeightGrams(grams: number): string {
@@ -30,7 +33,6 @@ function formatWeightGrams(grams: number): string {
 export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
   dates,
   entriesByDate,
-  onOpenDoc,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortAscending, setSortAscending] = useState(false); // Default: newest first
@@ -43,9 +45,24 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
     }));
   };
 
+  // Only display a date card in the Food Log tab when BOTH a real summary file
+  // AND a Cronometer detail file (.pdf or .html) exist for that date.
+  // Grocery-only dates still appear in the Groceries tab, and nutrition reports
+  // appear in the Some Stats tab.
+  const completeFoodLogDates = useMemo(() => {
+    return dates.filter((date) => {
+      const entry = entriesByDate[date];
+      if (!entry) return false;
+      const hasSummary =
+        Boolean(entry.summaryFileName) && (!entry.summaryLoaded || Boolean(entry.rawSummary));
+      const hasDetail = Boolean(entry.detailPdf);
+      return hasSummary && hasDetail;
+    });
+  }, [dates, entriesByDate]);
+
   const setAllExpanded = (expand: boolean) => {
     const next: Record<string, boolean> = {};
-    dates.forEach((d) => {
+    completeFoodLogDates.forEach((d) => {
       next[d] = expand;
     });
     setExpandedDates(next);
@@ -56,7 +73,7 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
   };
 
   const filteredDates = useMemo(() => {
-    let result = [...dates];
+    let result = [...completeFoodLogDates];
 
     if (sortAscending) {
       result.reverse();
@@ -77,18 +94,14 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
           item.name.toLowerCase().includes(q)
         );
 
-        const docMatches =
-          entry.groceries.some((g) => g.label.toLowerCase().includes(q)) ||
-          entry.groceryImages.some((i) => i.label.toLowerCase().includes(q)) ||
-          entry.detailPdf?.label.toLowerCase().includes(q) ||
-          entry.nutritionPdf?.label.toLowerCase().includes(q);
+        const docMatches = Boolean(entry.detailPdf?.label.toLowerCase().includes(q));
 
         return dateMatches || foodMatches || docMatches;
       });
     }
 
     return result;
-  }, [dates, entriesByDate, searchQuery, sortAscending]);
+  }, [completeFoodLogDates, entriesByDate, searchQuery, sortAscending]);
 
   return (
     <div className="space-y-6">
@@ -101,7 +114,7 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by date, food item, or grocery..."
+              placeholder="Search by date or food item..."
               className="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all placeholder:text-slate-400"
             />
             {searchQuery && (
@@ -220,11 +233,6 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
 
                   {/* Right Action Icons */}
                   <div className="flex items-center gap-2 shrink-0 ml-4">
-                    {entry.groceries.length > 0 && (
-                      <span className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md">
-                        <ShoppingBag className="w-3.5 h-3.5" /> Grocery
-                      </span>
-                    )}
                     {entry.detailPdf && (
                       <span className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-md">
                         <FileText className="w-3.5 h-3.5" /> {entry.detailPdf.isHtml ? 'Daily HTML' : 'Daily PDF'}
@@ -276,12 +284,12 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
                       </div>
                     )}
 
-                    {/* Associated Documents */}
-                    <div className="space-y-2.5">
-                      <span className="text-sm font-extrabold text-slate-600 block">Associated Documents</span>
+                    {/* Associated Documents (Cronometer Daily Report only; groceries and nutrition reports live in their own tabs) */}
+                    {entry.detailPdf && (
+                      <div className="space-y-2.5">
+                        <span className="text-sm font-extrabold text-slate-600 block">Daily Report</span>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {entry.detailPdf && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           <div className="p-4 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3 shadow-xs">
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -298,72 +306,9 @@ export const FoodLogSection: React.FC<FoodLogSectionProps> = ({
                               <Eye className="w-4 h-4" /> {entry.detailPdf.isHtml ? 'View HTML' : 'View PDF'}
                             </button>
                           </div>
-                        )}
-
-                        {entry.groceries.map((g, idx) => (
-                          <div
-                            key={idx}
-                            className="p-4 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3 shadow-xs"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                                <ShoppingBag className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <h4 className="font-extrabold text-sm text-slate-900 truncate">{g.label}</h4>
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => handleViewPdf(g.url)}
-                              className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs md:text-sm font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0 shadow-xs"
-                            >
-                              <Eye className="w-4 h-4" /> View Receipt
-                            </button>
-                          </div>
-                        ))}
-
-                        {entry.groceryImages.map((img, idx) => (
-                          <div
-                            key={idx}
-                            className="p-4 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3 shadow-xs"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                                <ShoppingBag className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <h4 className="font-extrabold text-sm text-slate-900 truncate">{img.label}</h4>
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => onOpenDoc(img.url, img.label, 'image')}
-                              className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs md:text-sm font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0 shadow-xs"
-                            >
-                              <Eye className="w-4 h-4" /> View Photo
-                            </button>
-                          </div>
-                        ))}
-
-                        {entry.nutritionPdf && (
-                          <div className="p-4 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-3 shadow-xs">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-9 h-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                                <LineChart className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <h4 className="font-extrabold text-sm text-slate-900 truncate">Fortnightly Nutrition Report</h4>
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => handleViewPdf(entry.nutritionPdf!.url)}
-                              className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs md:text-sm font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0 shadow-xs"
-                            >
-                              <Eye className="w-4 h-4" /> View Report
-                            </button>
-                          </div>
-                        )}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 )}
               </div>
